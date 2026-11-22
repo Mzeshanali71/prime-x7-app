@@ -19,6 +19,187 @@ app.secret_key = "super_secret_ring_key_1234"
 
 CURRENT_DRAW_DATE = ""
 
+import os
+from werkzeug.security import generate_password_hash, check_password_hash
+
+APP_USERNAME = os.environ.get("APP_USERNAME", "admin")
+_DEFAULT_PASS_HASH = generate_password_hash("PrimeX7@2026")
+APP_PASSWORD_HASH = os.environ.get("APP_PASSWORD_HASH") or generate_password_hash(
+    os.environ.get("APP_PASSWORD", "PrimeX7@2026")
+)
+APP_API_TOKEN = os.environ.get("APP_API_TOKEN", "")
+
+LOGIN_PAGE_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Login - Prime X7</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f4f1ea;
+            color: #2c302e;
+            padding: 16px;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 380px;
+            background: #fdfcf9;
+            border: 1px solid #e5e0d3;
+            border-radius: 14px;
+            padding: 24px 20px;
+            box-shadow: 0 8px 24px rgba(100, 80, 50, 0.08);
+        }
+        .login-title {
+            margin: 0 0 4px 0;
+            font-size: 1.35rem;
+            font-weight: 900;
+            color: #92400e;
+            text-align: center;
+        }
+        .login-sub {
+            margin: 0 0 18px 0;
+            font-size: 0.85rem;
+            color: #6e7269;
+            text-align: center;
+            font-weight: 600;
+        }
+        .err-box {
+            background: #fff5f5;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            margin-bottom: 14px;
+            text-align: center;
+        }
+        .form-group {
+            margin-bottom: 14px;
+        }
+        .form-group label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #6e7269;
+            margin-bottom: 5px;
+        }
+        .form-group input {
+            width: 100%;
+            height: 42px;
+            padding: 8px 12px;
+            background: #f7f4ed;
+            color: #2c302e;
+            border: 1px solid #dcd5c7;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 700;
+            outline: none;
+        }
+        .form-group input:focus {
+            border-color: #d97706;
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15);
+        }
+        .login-btn {
+            width: 100%;
+            height: 44px;
+            border: none;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            color: #ffffff;
+            font-size: 1rem;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 3px 10px rgba(217, 119, 6, 0.3);
+        }
+        .login-btn:hover {
+            background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
+        }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <h1 class="login-title">Prime X7</h1>
+        <p class="login-sub">Password Protected Access</p>
+        {% if error %}
+        <div class="err-box">{{ error }}</div>
+        {% endif %}
+        <form method="post" action="{{ url_for('login', next=next_url) }}">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" required autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required autocomplete="current-password">
+            </div>
+            <button type="submit" class="login-btn">Unlock</button>
+        </form>
+    </div>
+</body>
+</html>
+"""
+
+def _is_authenticated_request():
+    from flask import session
+    if session.get("is_authenticated") is True:
+        return True
+    auth = request.authorization
+    if auth and auth.username == APP_USERNAME and auth.password and check_password_hash(APP_PASSWORD_HASH, auth.password):
+        return True
+    if APP_API_TOKEN:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer ") and auth_header[7:].strip() == APP_API_TOKEN:
+            return True
+    return False
+
+@app.before_request
+def enforce_password_protection():
+    from flask import session
+    if request.method == "OPTIONS":
+        return None
+    if request.endpoint in ("login", "logout", "static"):
+        return None
+    if _is_authenticated_request():
+        return None
+    if request.path.startswith("/api/") or request.is_json:
+        return jsonify({"status": "error", "message": "Unauthorized"}), 401
+    next_path = request.full_path if request.query_string else request.path
+    if not next_path.startswith("/"):
+        next_path = "/"
+    return redirect(url_for("login", next=next_path))
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    from flask import session
+    next_url = request.args.get("next") or request.form.get("next") or "/"
+    if not next_url.startswith("/"):
+        next_url = "/"
+    error = None
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        if username == APP_USERNAME and password and check_password_hash(APP_PASSWORD_HASH, password):
+            session["is_authenticated"] = True
+            return redirect(next_url)
+        error = "Invalid username or password."
+    return render_template_string(LOGIN_PAGE_HTML, error=error, next_url=next_url)
+
+@app.route("/logout")
+def logout():
+    from flask import session
+    session.clear()
+    return redirect(url_for("login"))
+
+
 class NumberedCanvas(canvas.Canvas):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -274,6 +455,98 @@ def process_single_entry(cursor, active_draw, ring, req_q1, req_q2, limits):
 
     exp_lim1 = limits.get(f'exp_limit_1st_{digit_len}d', 0)
     exp_lim2 = limits.get(f'exp_limit_2nd_{digit_len}d', 0)
+    imp_lim1 = limits.get(f'imp_limit_1st_{digit_len}d', 0)
+    imp_lim2 = limits.get(f'imp_limit_2nd_{digit_len}d', 0)
+
+    cursor.execute("SELECT SUM(qty_1st), SUM(qty_2nd) FROM inventory WHERE draw_date=? AND ring_number=? AND sheet_type='main'", (active_draw, ring))
+    main_res = cursor.fetchone()
+    curr_exp1 = main_res[0] or 0
+    curr_exp2 = main_res[1] or 0
+
+    cursor.execute("SELECT SUM(qty_1st), SUM(qty_2nd) FROM inventory WHERE draw_date=? AND ring_number=? AND sheet_type LIKE 'overflow%'", (active_draw, ring))
+    imp_res = cursor.fetchone()
+    curr_imp1 = imp_res[0] or 0
+    curr_imp2 = imp_res[1] or 0
+
+    fill_exp1 = min(req_q1, max(0, exp_lim1 - curr_exp1))
+    fill_exp2 = min(req_q2, max(0, exp_lim2 - curr_exp2))
+
+    rem_q1 = req_q1 - fill_exp1
+    rem_q2 = req_q2 - fill_exp2
+
+    if fill_exp1 > 0 or fill_exp2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'main')",
+                       (active_draw, ring, fill_exp1, fill_exp2))
+
+    fill_imp1 = min(rem_q1, max(0, imp_lim1 - curr_imp1))
+    fill_imp2 = min(rem_q2, max(0, imp_lim2 - curr_imp2))
+
+    rem_filter_q1 = rem_q1 - fill_imp1
+    rem_filter_q2 = rem_q2 - fill_imp2
+
+    if fill_imp1 > 0 or fill_imp2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'overflow_1')",
+                       (active_draw, ring, fill_imp1, fill_imp2))
+
+    if rem_filter_q1 > 0 or rem_filter_q2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'filter_1')",
+                       (active_draw, ring, rem_filter_q1, rem_filter_q2))
+
+    return True, "Success"
+
+def check_file_is_closed(active_draw):
+    if not active_draw:
+        return True, "No active file selected."
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT is_closed, expire_time FROM draw_files WHERE draw_date=?", (active_draw,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return True, "File not found."
+    is_closed, expire_time_str = row[0], row[1]
+    if is_closed == 1:
+        conn.close()
+        return True, "سیل بند ہو گئی ہے"
+    if expire_time_str and expire_time_str.strip():
+        try:
+            expire_dt = datetime.strptime(expire_time_str.strip(), "%Y-%m-%d %H:%M")
+            if datetime.now() >= expire_dt:
+                cursor.execute("UPDATE draw_files SET is_closed=1 WHERE draw_date=?", (active_draw,))
+                conn.commit()
+                conn.close()
+                return True, "سیل بند ہو گئی ہے"
+        except ValueError:
+            pass
+    conn.close()
+    return False, ""
+
+def get_visible_draw_files():
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT draw_date, bond_name, party_name, party_code, city, is_hidden, is_closed, expire_time FROM draw_files WHERE is_hidden=0")
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+def get_all_draw_files():
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT draw_date, bond_name, party_name, party_code, city, is_hidden, is_closed, expire_time FROM draw_files")
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+def is_advance_draw(active_draw):
+    """Checks if the currently active draw date is later than any other visible draw date."""
+    if not active_draw:
+        return False
+    try:
+        active_dt = datetime.strptime(active_draw.strip(), "%d/%m/%Y")
+    except ValueError:
+        return False
+    
+    visible_files =  = limits.get(f'exp_limit_2nd_{digit_len}d', 0)
     imp_lim1 = limits.get(f'imp_limit_1st_{digit_len}d', 0)
     imp_lim2 = limits.get(f'imp_limit_2nd_{digit_len}d', 0)
 
