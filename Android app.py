@@ -2,9 +2,10 @@ import sqlite3
 import re
 import io
 import math
-import random
+import os
 from datetime import datetime
-from flask import Flask, render_template_string, request, redirect, flash, Response, jsonify, url_for
+from flask import Flask, render_template_string, request, redirect, Response, jsonify, url_for, session
+from werkzeug.security import generate_password_hash, check_password_hash
 
 # PDF Generation Libraries
 from reportlab.lib.styles import ParagraphStyle
@@ -12,18 +13,13 @@ from reportlab.lib.pagesizes import legal
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
 from reportlab.pdfgen import canvas
-from reportlab.graphics.shapes import Drawing, Line
 
 app = Flask(__name__)
-app.secret_key = "super_secret_ring_key_1234"
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "super_secret_ring_key_1234")
 
 CURRENT_DRAW_DATE = ""
 
-import os
-from werkzeug.security import generate_password_hash, check_password_hash
-
 APP_USERNAME = os.environ.get("APP_USERNAME", "admin")
-_DEFAULT_PASS_HASH = generate_password_hash("PrimeX7@2026")
 APP_PASSWORD_HASH = os.environ.get("APP_PASSWORD_HASH") or generate_password_hash(
     os.environ.get("APP_PASSWORD", "PrimeX7@2026")
 )
@@ -65,31 +61,6 @@ LOGIN_PAGE_HTML = """<!DOCTYPE html>
             box-shadow: 0 3px 10px rgba(217, 119, 6, 0.3);
         }
         .login-btn:hover { background: linear-gradient(135deg, #b45309 0%, #92400e 100%); }
-
-        .row-chk { width: 18px; height: 18px; accent-color: #d97706; cursor: pointer; vertical-align: middle; }
-        .bulk-bar {
-            display: none; align-items: center; justify-content: space-between; gap: 8px;
-            background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
-            padding: 7px 12px; border-radius: 10px; margin: 4px 10px 0 10px;
-            font-size: 0.85rem; font-weight: 800; flex-shrink: 0;
-            box-shadow: 0 2px 8px rgba(220, 38, 38, 0.12);
-        }
-        .bulk-bar.active { display: flex; }
-        .bulk-del-btn {
-            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
-            color: #fff; border: none; border-radius: 7px; padding: 6px 12px;
-            font-size: 0.8rem; font-weight: 900; cursor: pointer;
-        }
-        .toast-banner {
-            position: fixed; top: 14px; left: 50%; transform: translateX(-50%) translateY(-120%);
-            background: #111827; color: #fff; padding: 9px 16px; border-radius: 999px;
-            font-size: 0.82rem; font-weight: 800; z-index: 999;
-            box-shadow: 0 6px 20px rgba(0,0,0,0.25); transition: transform 0.25s ease;
-            pointer-events: none;
-        }
-        .toast-banner.show { transform: translateX(-50%) translateY(0); }
-        .dl-status { font-size: 0.78rem; font-weight: 800; color: var(--subtext-color); margin-top: 6px; text-align: center; }
-
     </style>
 </head>
 <body>
@@ -97,7 +68,8 @@ LOGIN_PAGE_HTML = """<!DOCTYPE html>
         <h1 class="login-title">Prime X7</h1>
         <p class="login-sub">Password Protected Access</p>
         {% if error %}<div class="err-box">{{ error }}</div>{% endif %}
-        <form method="post" action="{{ url_for('login', next=next_url) }}">
+        <form method="post" action="{{ url_for('login') }}">
+            <input type="hidden" name="next" value="{{ next_url }}">
             <div class="form-group">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" required autocomplete="username">
@@ -113,8 +85,15 @@ LOGIN_PAGE_HTML = """<!DOCTYPE html>
 </html>
 """
 
+def _safe_next_url(raw_next):
+    candidate = (raw_next or "").strip()
+    if not candidate.startswith("/") or candidate.startswith("//"):
+        return "/"
+    if candidate.startswith("/login"):
+        return "/"
+    return candidate
+
 def _is_authenticated_request():
-    from flask import session
     if session.get("is_authenticated") is True:
         return True
     auth = request.authorization
@@ -136,33 +115,27 @@ def enforce_password_protection():
         return None
     if request.path.startswith("/api/") or request.is_json:
         return jsonify({"status": "error", "message": "Unauthorized"}), 401
-    next_path = request.full_path if request.query_string else request.path
-    if not next_path.startswith("/"):
-        next_path = "/"
+    next_path = _safe_next_url(request.path)
     return redirect(url_for("login", next=next_path))
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    from flask import session
-    next_url = request.args.get("next") or request.form.get("next") or "/"
-    if not next_url.startswith("/"):
-        next_url = "/"
+    next_url = _safe_next_url(request.args.get("next") or request.form.get("next"))
     error = None
     if request.method == "POST":
         username = (request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
         if username == APP_USERNAME and password and check_password_hash(APP_PASSWORD_HASH, password):
+            session.permanent = True
             session["is_authenticated"] = True
-            return redirect(next_url)
+            return redirect(next_url or url_for("index"))
         error = "Invalid username or password."
     return render_template_string(LOGIN_PAGE_HTML, error=error, next_url=next_url)
 
 @app.route("/logout")
 def logout():
-    from flask import session
     session.clear()
     return redirect(url_for("login"))
-
 
 class NumberedCanvas(canvas.Canvas):
     def __init__(self, *args, **kwargs):
@@ -191,10 +164,8 @@ def init_db():
     db_file = "ring_inventory.db"
     conn = sqlite3.connect(db_file, timeout=30.0)
     cursor = conn.cursor()
-    
-    # Enable WAL mode for multi-user concurrency across devices
     cursor.execute("PRAGMA journal_mode=WAL;")
-    
+
     cursor.execute('''CREATE TABLE IF NOT EXISTS inventory (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         draw_date TEXT NOT NULL,
@@ -204,7 +175,7 @@ def init_db():
         sheet_type TEXT DEFAULT 'main',
         timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
     )''')
-    
+
     cursor.execute('''CREATE TABLE IF NOT EXISTS draw_files (
         draw_date TEXT PRIMARY KEY,
         bond_name TEXT DEFAULT '',
@@ -215,7 +186,7 @@ def init_db():
         is_closed INTEGER DEFAULT 0,
         expire_time TEXT DEFAULT ''
     )''')
-    
+
     cursor.execute('''CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
         value TEXT
@@ -235,6 +206,244 @@ def init_db():
         ('imp_limit_1st_2d', '1000'), ('imp_limit_2nd_2d', '1500'),
         ('imp_limit_1st_3d', '200'),  ('imp_limit_2nd_3d', '600'),
         ('imp_limit_1st_4d', '100'),  ('imp_limit_2nd_4d', '100'),
+        ('sms_paste_enabled', '1')
+    ]
+    for key, val in default_settings:
+        cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, str(val)))
+
+    conn.commit()
+    conn.close()
+
+def get_limits():
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT key, value FROM settings")
+    rows = cursor.fetchall()
+    conn.close()
+    res = {}
+    for key, val in rows:
+        try:
+            res[key] = int(val)
+        except (ValueError, TypeError):
+            res[key] = val
+    return res
+
+def get_total_sales_breakdown(active_draw):
+    if not active_draw:
+        return {"main": 0, "overflow": 0, "filter": 0}
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT SUM(qty_1st + qty_2nd) FROM inventory WHERE draw_date=? AND sheet_type='main'", (active_draw,))
+    main_sale = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT SUM(qty_1st + qty_2nd) FROM inventory WHERE draw_date=? AND sheet_type LIKE 'overflow%'", (active_draw,))
+    overflow_sale = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT SUM(qty_1st + qty_2nd) FROM inventory WHERE draw_date=? AND sheet_type LIKE 'filter%'", (active_draw,))
+    filter_sale = cursor.fetchone()[0] or 0
+    conn.close()
+    return {"main": main_sale, "overflow": overflow_sale, "filter": filter_sale}
+
+def get_remaining_capacity(active_draw, ring, limits):
+    if not ring or not active_draw:
+        return None, None
+    ring = str(ring).strip().upper()
+    if not (1 <= len(ring) <= 4) or not re.search(r'\d', ring) or re.search(r'[^0-9X]', ring):
+        return None, None
+    d_len = len([c for c in ring if c.isdigit()])
+    if d_len not in [1, 2, 3, 4]:
+        return None, None
+    exp_lim1 = limits.get(f'exp_limit_1st_{d_len}d', 0)
+    exp_lim2 = limits.get(f'exp_limit_2nd_{d_len}d', 0)
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT SUM(qty_1st), SUM(qty_2nd) FROM inventory WHERE draw_date=? AND ring_number=? AND sheet_type='main'", (active_draw, ring))
+    row = cursor.fetchone()
+    conn.close()
+    return max(0, exp_lim1 - (row[0] or 0)), max(0, exp_lim2 - (row[1] or 0))
+
+def parse_sms_text(text):
+    results = []
+    if not text:
+        return results
+    trans_table = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+    text = text.translate(trans_table)
+    for line in text.strip().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        line_upper = line.upper()
+        if re.search(r'[FS]\s*\d+', line_upper):
+            f_match = re.search(r'[F]\s*(\d+)', line_upper)
+            s_match = re.search(r'[S]\s*(\d+)', line_upper)
+            q1 = int(f_match.group(1)) if f_match else 0
+            q2 = int(s_match.group(1)) if s_match else 0
+            nums_text = re.split(r'[FS]', line_upper)[0]
+            for num in re.findall(r'\b[0-9X]{1,4}\b', nums_text):
+                if re.search(r'\d', num) and not re.search(r'[^0-9X]', num):
+                    results.append((num, q1, q2))
+            continue
+        norm_line = line_upper.replace(':', '=').replace('：', '=').replace('＝', '=')
+        norm_line = re.sub(r'\s*=\s*', '=', norm_line)
+        norm_line = re.sub(r'\s*/\s*', '/', norm_line)
+        norm_line = re.sub(r'\s*\+\s*', '+', norm_line)
+        norm_line = re.sub(r'([0-9X])\s*-\s*(\d)', r'\1-\2', norm_line)
+        line_entries_found = False
+        for token in re.split(r'[\s,;]+', norm_line):
+            token = token.strip()
+            if not token:
+                continue
+            match_a = re.match(r'^([0-9X\.\*]+)[=/\-+]+(\d+)(?:[=/\-+]+(\d+))?$', token)
+            if match_a:
+                q1_val = int(match_a.group(2))
+                q2_val = int(match_a.group(3)) if match_a.group(3) else 0
+                nums = [n for n in re.split(r'[\.\*]', match_a.group(1)) if n]
+                if nums:
+                    for num in nums:
+                        if 1 <= len(num) <= 4 and re.search(r'\d', num) and not re.search(r'[^0-9X]', num):
+                            results.append((num, q1_val, q2_val))
+                            line_entries_found = True
+        if not line_entries_found:
+            found_space = False
+            for sm in re.finditer(r'(?<![0-9X])([0-9X\.\*]+)\s+(\d+)(?:\s+(\d+))?(?![0-9X])', norm_line):
+                q1_val = int(sm.group(2))
+                q2_val = int(sm.group(3)) if sm.group(3) else 0
+                nums = [n for n in re.split(r'[\.\*]', sm.group(1)) if n]
+                if nums:
+                    for num in nums:
+                        if 1 <= len(num) <= 4 and re.search(r'\d', num) and not re.search(r'[^0-9X]', num):
+                            results.append((num, q1_val, q2_val))
+                            found_space = True
+            if not found_space:
+                for gm in re.finditer(r'([0-9X\.\*]+)\s*[:=\-\/]\s*(\d+)(?:\s*[\/\-\+]\s*(\d+))?', norm_line):
+                    q1_val = int(gm.group(2))
+                    q2_val = int(gm.group(3)) if gm.group(3) else 0
+                    nums = [n for n in re.split(r'[\.\*]', gm.group(1)) if n]
+                    for num in nums:
+                        if 1 <= len(num) <= 4 and re.search(r'\d', num) and not re.search(r'[^0-9X]', num):
+                            results.append((num, q1_val, q2_val))
+    return results
+
+def process_single_entry(cursor, active_draw, ring, req_q1, req_q2, limits):
+    ring = str(ring).strip().upper()
+    if not (1 <= len(ring) <= 4):
+        return False, f"Ring '{ring}' exceeds maximum allowed length of 4 characters"
+    if not re.search(r'\d', ring) or re.search(r'[^0-9X]', ring):
+        return False, f"Invalid ring format for '{ring}'"
+    digit_len = len([c for c in ring if c.isdigit()])
+    if digit_len not in [1, 2, 3, 4]:
+        return False, f"Invalid ring digits for {ring}"
+    req_q1, req_q2 = max(0, int(req_q1)), max(0, int(req_q2))
+    if req_q1 == 0 and req_q2 == 0:
+        return True, "Success"
+    exp_lim1 = limits.get(f'exp_limit_1st_{digit_len}d', 0)
+    exp_lim2 = limits.get(f'exp_limit_2nd_{digit_len}d', 0)
+    imp_lim1 = limits.get(f'imp_limit_1st_{digit_len}d', 0)
+    imp_lim2 = limits.get(f'imp_limit_2nd_{digit_len}d', 0)
+
+    cursor.execute("SELECT SUM(qty_1st), SUM(qty_2nd) FROM inventory WHERE draw_date=? AND ring_number=? AND sheet_type='main'", (active_draw, ring))
+    main_res = cursor.fetchone()
+    curr_exp1, curr_exp2 = main_res[0] or 0, main_res[1] or 0
+
+    cursor.execute("SELECT SUM(qty_1st), SUM(qty_2nd) FROM inventory WHERE draw_date=? AND ring_number=? AND sheet_type LIKE 'overflow%'", (active_draw, ring))
+    imp_res = cursor.fetchone()
+    curr_imp1, curr_imp2 = imp_res[0] or 0, imp_res[1] or 0
+
+    fill_exp1 = min(req_q1, max(0, exp_lim1 - curr_exp1))
+    fill_exp2 = min(req_q2, max(0, exp_lim2 - curr_exp2))
+    rem_q1, rem_q2 = req_q1 - fill_exp1, req_q2 - fill_exp2
+    if fill_exp1 > 0 or fill_exp2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'main')",
+                       (active_draw, ring, fill_exp1, fill_exp2))
+
+    fill_imp1 = min(rem_q1, max(0, imp_lim1 - curr_imp1))
+    fill_imp2 = min(rem_q2, max(0, imp_lim2 - curr_imp2))
+    rem_filter_q1, rem_filter_q2 = rem_q1 - fill_imp1, rem_q2 - fill_imp2
+    if fill_imp1 > 0 or fill_imp2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'overflow_1')",
+                       (active_draw, ring, fill_imp1, fill_imp2))
+    if rem_filter_q1 > 0 or rem_filter_q2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'filter_1')",
+                       (active_draw, ring, rem_filter_q1, rem_filter_q2))
+    return True, "Success"
+
+def check_file_is_closed(active_draw):
+    if not active_draw:
+        return True, "No active file selected."
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT is_closed, expire_time FROM draw_files WHERE draw_date=?", (active_draw,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return True, "File not found."
+    is_closed, expire_time_str = row[0], row[1]
+    if is_closed == 1:
+        conn.close()
+        return True, "سیل بند ہو گئی ہے"
+    if expire_time_str and expire_time_str.strip():
+        try:
+            expire_dt = datetime.strptime(expire_time_str.strip(), "%Y-%m-%d %H:%M")
+            if datetime.now() >= expire_dt:
+                cursor.execute("UPDATE draw_files SET is_closed=1 WHERE draw_date=?", (active_draw,))
+                conn.commit()
+                conn.close()
+                return True, "سیل بند ہو گئی ہے"
+        except ValueError:
+            pass
+    conn.close()
+    return False, ""
+
+def get_visible_draw_files():
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT draw_date, bond_name, party_name, party_code, city, is_hidden, is_closed, expire_time FROM draw_files WHERE is_hidden=0")
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+def get_all_draw_files():
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT draw_date, bond_name, party_name, party_code, city, is_hidden, is_closed, expire_time FROM draw_files")
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+def is_advance_draw(active_draw):
+    if not active_draw:
+        return False
+    try:
+        active_dt = datetime.strptime(active_draw.strip(), "%d/%m/%Y")
+    except ValueError:
+        return False
+    for f in get_visible_draw_files():
+        if f[0] == active_draw:
+            continue
+        try:
+            if active_dt > datetime.strptime(f[0].strip(), "%d/%m/%Y"):
+                return True
+        except ValueError:
+            continue
+    return False
+
+def generate_pdf_report(active_draw, sheet_filter="main", target_ring=""):
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT bond_name, party_name, party_code, city FROM draw_files WHERE draw_date=?", (active_draw,))
+    f_info = cursor.fetchone() or ("", "", "", "")
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=legal, rightMargin=36, leftMargin=36, topMargin=72, bottomMargin=36)
+    story = []
+    col_widths = [26, 60, 45, 45, 6, 60, 45, 45, 6, 60, 45, 45]
+    total_table_width = sum(col_widths)
+
+    def build_single_voucher_story(data_subset, sheet_label_str, is_overflow_sheet=False, is_filter=False):
+        sub_story = []
+        sheet_box_html = f'<b><font color="red">{sheet_label_str}</font></b>' if is_filter else f'<b>{sheet_label_str}</b>'
+        header_table = Table([[
+            Paragraph(f"<b>Date:</b> {active_draw}<br/><b>Bond:</b> {f_info[0]}", ParagraphStyle('H1', fontName='Helvetica-Bold', fontSize=10, leading=13)),
+            Paragraph(f"<b>Party Name:</b> {f_info[1]}", ParagraphStyle('H2', fontName='Helvetica-Bold', fontSize=10, leading=12)),
+            Paragraph(f"<b>City:</b> {f_info[3]}", ParagraphStyle('H3', fontName='Helvetica-Bold', fontSi     ('imp_limit_1st_4d', '100'),  ('imp_limit_2nd_4d', '100'),
         ('sms_paste_enabled', '1')
     ]
     for key, val in default_settings:
