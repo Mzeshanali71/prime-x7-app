@@ -38,100 +38,65 @@ LOGIN_PAGE_HTML = """<!DOCTYPE html>
     <style>
         * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
         body {
-            margin: 0;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: #f4f1ea;
-            color: #2c302e;
-            padding: 16px;
+            margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            background: #f4f1ea; color: #2c302e; padding: 16px;
         }
         .login-card {
-            width: 100%;
-            max-width: 380px;
-            background: #fdfcf9;
-            border: 1px solid #e5e0d3;
-            border-radius: 14px;
-            padding: 24px 20px;
-            box-shadow: 0 8px 24px rgba(100, 80, 50, 0.08);
+            width: 100%; max-width: 380px; background: #fdfcf9; border: 1px solid #e5e0d3;
+            border-radius: 14px; padding: 24px 20px; box-shadow: 0 8px 24px rgba(100, 80, 50, 0.08);
         }
-        .login-title {
-            margin: 0 0 4px 0;
-            font-size: 1.35rem;
-            font-weight: 900;
-            color: #92400e;
-            text-align: center;
-        }
-        .login-sub {
-            margin: 0 0 18px 0;
-            font-size: 0.85rem;
-            color: #6e7269;
-            text-align: center;
-            font-weight: 600;
-        }
+        .login-title { margin: 0 0 4px 0; font-size: 1.35rem; font-weight: 900; color: #92400e; text-align: center; }
+        .login-sub { margin: 0 0 18px 0; font-size: 0.85rem; color: #6e7269; text-align: center; font-weight: 600; }
         .err-box {
-            background: #fff5f5;
-            color: #991b1b;
-            border: 1px solid #fecaca;
-            padding: 8px 10px;
-            border-radius: 8px;
-            font-size: 0.85rem;
-            font-weight: 700;
-            margin-bottom: 14px;
-            text-align: center;
+            background: #fff5f5; color: #991b1b; border: 1px solid #fecaca; padding: 8px 10px;
+            border-radius: 8px; font-size: 0.85rem; font-weight: 700; margin-bottom: 14px; text-align: center;
         }
-        .form-group {
-            margin-bottom: 14px;
-        }
-        .form-group label {
-            display: block;
-            font-size: 0.8rem;
-            font-weight: 800;
-            color: #6e7269;
-            margin-bottom: 5px;
-        }
+        .form-group { margin-bottom: 14px; }
+        .form-group label { display: block; font-size: 0.8rem; font-weight: 800; color: #6e7269; margin-bottom: 5px; }
         .form-group input {
-            width: 100%;
-            height: 42px;
-            padding: 8px 12px;
-            background: #f7f4ed;
-            color: #2c302e;
-            border: 1px solid #dcd5c7;
-            border-radius: 8px;
-            font-size: 1rem;
-            font-weight: 700;
-            outline: none;
+            width: 100%; height: 42px; padding: 8px 12px; background: #f7f4ed; color: #2c302e;
+            border: 1px solid #dcd5c7; border-radius: 8px; font-size: 1rem; font-weight: 700; outline: none;
         }
-        .form-group input:focus {
-            border-color: #d97706;
-            background: #ffffff;
-            box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15);
-        }
+        .form-group input:focus { border-color: #d97706; background: #ffffff; box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15); }
         .login-btn {
-            width: 100%;
-            height: 44px;
-            border: none;
-            border-radius: 8px;
+            width: 100%; height: 44px; border: none; border-radius: 8px;
             background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
-            color: #ffffff;
-            font-size: 1rem;
-            font-weight: 900;
-            cursor: pointer;
+            color: #ffffff; font-size: 1rem; font-weight: 900; cursor: pointer;
             box-shadow: 0 3px 10px rgba(217, 119, 6, 0.3);
         }
-        .login-btn:hover {
-            background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
+        .login-btn:hover { background: linear-gradient(135deg, #b45309 0%, #92400e 100%); }
+
+        .row-chk { width: 18px; height: 18px; accent-color: #d97706; cursor: pointer; vertical-align: middle; }
+        .bulk-bar {
+            display: none; align-items: center; justify-content: space-between; gap: 8px;
+            background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+            padding: 7px 12px; border-radius: 10px; margin: 4px 10px 0 10px;
+            font-size: 0.85rem; font-weight: 800; flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(220, 38, 38, 0.12);
         }
+        .bulk-bar.active { display: flex; }
+        .bulk-del-btn {
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            color: #fff; border: none; border-radius: 7px; padding: 6px 12px;
+            font-size: 0.8rem; font-weight: 900; cursor: pointer;
+        }
+        .toast-banner {
+            position: fixed; top: 14px; left: 50%; transform: translateX(-50%) translateY(-120%);
+            background: #111827; color: #fff; padding: 9px 16px; border-radius: 999px;
+            font-size: 0.82rem; font-weight: 800; z-index: 999;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.25); transition: transform 0.25s ease;
+            pointer-events: none;
+        }
+        .toast-banner.show { transform: translateX(-50%) translateY(0); }
+        .dl-status { font-size: 0.78rem; font-weight: 800; color: var(--subtext-color); margin-top: 6px; text-align: center; }
+
     </style>
 </head>
 <body>
     <div class="login-card">
         <h1 class="login-title">Prime X7</h1>
         <p class="login-sub">Password Protected Access</p>
-        {% if error %}
-        <div class="err-box">{{ error }}</div>
-        {% endif %}
+        {% if error %}<div class="err-box">{{ error }}</div>{% endif %}
         <form method="post" action="{{ url_for('login', next=next_url) }}">
             <div class="form-group">
                 <label for="username">Username</label>
@@ -163,7 +128,6 @@ def _is_authenticated_request():
 
 @app.before_request
 def enforce_password_protection():
-    from flask import session
     if request.method == "OPTIONS":
         return None
     if request.endpoint in ("login", "logout", "static"):
@@ -296,6 +260,236 @@ def get_limits():
     return res
 
 def get_total_sales_breakdown(active_draw):
+    if not active_draw:
+        return {"main": 0, "overflow": 0, "filter": 0}
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    
+    cursor.execute("SELECT SUM(qty_1st + qty_2nd) FROM inventory WHERE draw_date=? AND sheet_type='main'", (active_draw,))
+    main_sale = cursor.fetchone()[0] or 0
+
+    cursor.execute("SELECT SUM(qty_1st + qty_2nd) FROM inventory WHERE draw_date=? AND sheet_type LIKE 'overflow%'", (active_draw,))
+    overflow_sale = cursor.fetchone()[0] or 0
+
+    cursor.execute("SELECT SUM(qty_1st + qty_2nd) FROM inventory WHERE draw_date=? AND sheet_type LIKE 'filter%'", (active_draw,))
+    filter_sale = cursor.fetchone()[0] or 0
+
+    conn.close()
+    return {
+        "main": main_sale,
+        "overflow": overflow_sale,
+        "filter": filter_sale
+    }
+
+def get_remaining_capacity(active_draw, ring, limits):
+    if not ring or not active_draw:
+        return None, None
+    ring = str(ring).strip().upper()
+    if not (1 <= len(ring) <= 4):
+        return None, None
+    if not re.search(r'\d', ring) or re.search(r'[^0-9X]', ring):
+        return None, None
+
+    digits_only = [c for c in ring if c.isdigit()]
+    d_len = len(digits_only)
+    if d_len not in [1, 2, 3, 4]:
+        return None, None
+
+    exp_lim1 = limits.get(f'exp_limit_1st_{d_len}d', 0)
+    exp_lim2 = limits.get(f'exp_limit_2nd_{d_len}d', 0)
+
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT SUM(qty_1st), SUM(qty_2nd) FROM inventory WHERE draw_date=? AND ring_number=? AND sheet_type='main'", (active_draw, ring))
+    row = cursor.fetchone()
+    conn.close()
+
+    curr_1st = row[0] or 0
+    curr_2nd = row[1] or 0
+
+    rem_1st = max(0, exp_lim1 - curr_1st)
+    rem_2nd = max(0, exp_lim2 - curr_2nd)
+    return rem_1st, rem_2nd
+
+def parse_sms_text(text):
+    results = []
+    if not text:
+        return results
+
+    ascii_digits = "01234567890123456789"
+    trans_table = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", ascii_digits)
+    text = text.translate(trans_table)
+
+    lines = text.strip().splitlines()
+
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+
+        line_upper = line.upper()
+
+        if re.search(r'[FS]\s*\d+', line_upper):
+            f_match = re.search(r'[F]\s*(\d+)', line_upper)
+            s_match = re.search(r'[S]\s*(\d+)', line_upper)
+            q1 = int(f_match.group(1)) if f_match else 0
+            q2 = int(s_match.group(1)) if s_match else 0
+
+            nums_text = re.split(r'[FS]', line_upper)[0]
+            raw_nums = re.findall(r'\b[0-9X]{1,4}\b', nums_text)
+            for num in raw_nums:
+                if re.search(r'\d', num) and not re.search(r'[^0-9X]', num):
+                    results.append((num, q1, q2))
+            continue
+
+        norm_line = line_upper.replace(':', '=').replace('：', '=').replace('＝', '=')
+        norm_line = re.sub(r'\s*=\s*', '=', norm_line)
+        norm_line = re.sub(r'\s*/\s*', '/', norm_line)
+        norm_line = re.sub(r'\s*\+\s*', '+', norm_line)
+        norm_line = re.sub(r'([0-9X])\s*-\s*(\d)', r'\1-\2', norm_line)
+
+        raw_tokens = re.split(r'[\s,;]+', norm_line)
+        line_entries_found = False
+
+        for token in raw_tokens:
+            token = token.strip()
+            if not token:
+                continue
+
+            match_a = re.match(r'^([0-9X\.\*]+)[=/\-+]+(\d+)(?:[=/\-+]+(\d+))?$', token)
+            if match_a:
+                rings_part = match_a.group(1)
+                q1_val = int(match_a.group(2))
+                q2_val = int(match_a.group(3)) if match_a.group(3) else 0
+
+                nums = [n for n in re.split(r'[\.\*]', rings_part) if n]
+                if nums:
+                    for num in nums:
+                        if 1 <= len(num) <= 4 and re.search(r'\d', num) and not re.search(r'[^0-9X]', num):
+                            results.append((num, q1_val, q2_val))
+                            line_entries_found = True
+
+        if not line_entries_found:
+            space_matches = re.finditer(r'(?<![0-9X])([0-9X\.\*]+)\s+(\d+)(?:\s+(\d+))?(?![0-9X])', norm_line)
+            found_space = False
+            for sm in space_matches:
+                rings_part = sm.group(1)
+                q1_val = int(sm.group(2))
+                q2_val = int(sm.group(3)) if sm.group(3) else 0
+
+                nums = [n for n in re.split(r'[\.\*]', rings_part) if n]
+                if nums:
+                    for num in nums:
+                        if 1 <= len(num) <= 4 and re.search(r'\d', num) and not re.search(r'[^0-9X]', num):
+                            results.append((num, q1_val, q2_val))
+                            found_space = True
+
+            if not found_space:
+                global_matches = re.finditer(r'([0-9X\.\*]+)\s*[:=\-\/]\s*(\d+)(?:\s*[\/\-\+]\s*(\d+))?', norm_line)
+                for gm in global_matches:
+                    rings_part = gm.group(1)
+                    q1_val = int(gm.group(2))
+                    q2_val = int(gm.group(3)) if gm.group(3) else 0
+
+                    nums = [n for n in re.split(r'[\.\*]', rings_part) if n]
+                    for num in nums:
+                        if 1 <= len(num) <= 4 and re.search(r'\d', num) and not re.search(r'[^0-9X]', num):
+                            results.append((num, q1_val, q2_val))
+
+    return results
+
+def process_single_entry(cursor, active_draw, ring, req_q1, req_q2, limits):
+    ring = str(ring).strip().upper()
+
+    if not (1 <= len(ring) <= 4):
+        return False, f"Ring '{ring}' exceeds maximum allowed length of 4 characters"
+    if not re.search(r'\d', ring) or re.search(r'[^0-9X]', ring):
+        return False, f"Invalid ring format for '{ring}'"
+
+    digits_only = [c for c in ring if c.isdigit()]
+    digit_len = len(digits_only)
+    if digit_len not in [1, 2, 3, 4]:
+        return False, f"Invalid ring digits for {ring}"
+
+    req_q1 = max(0, int(req_q1))
+    req_q2 = max(0, int(req_q2))
+
+    if req_q1 == 0 and req_q2 == 0:
+        return True, "Success"
+
+    exp_lim1 = limits.get(f'exp_limit_1st_{digit_len}d', 0)
+    exp_lim2 = limits.get(f'exp_limit_2nd_{digit_len}d', 0)
+    imp_lim1 = limits.get(f'imp_limit_1st_{digit_len}d', 0)
+    imp_lim2 = limits.get(f'imp_limit_2nd_{digit_len}d', 0)
+
+    cursor.execute("SELECT SUM(qty_1st), SUM(qty_2nd) FROM inventory WHERE draw_date=? AND ring_number=? AND sheet_type='main'", (active_draw, ring))
+    main_res = cursor.fetchone()
+    curr_exp1 = main_res[0] or 0
+    curr_exp2 = main_res[1] or 0
+
+    cursor.execute("SELECT SUM(qty_1st), SUM(qty_2nd) FROM inventory WHERE draw_date=? AND ring_number=? AND sheet_type LIKE 'overflow%'", (active_draw, ring))
+    imp_res = cursor.fetchone()
+    curr_imp1 = imp_res[0] or 0
+    curr_imp2 = imp_res[1] or 0
+
+    fill_exp1 = min(req_q1, max(0, exp_lim1 - curr_exp1))
+    fill_exp2 = min(req_q2, max(0, exp_lim2 - curr_exp2))
+
+    rem_q1 = req_q1 - fill_exp1
+    rem_q2 = req_q2 - fill_exp2
+
+    if fill_exp1 > 0 or fill_exp2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'main')",
+                       (active_draw, ring, fill_exp1, fill_exp2))
+
+    fill_imp1 = min(rem_q1, max(0, imp_lim1 - curr_imp1))
+    fill_imp2 = min(rem_q2, max(0, imp_lim2 - curr_imp2))
+
+    rem_filter_q1 = rem_q1 - fill_imp1
+    rem_filter_q2 = rem_q2 - fill_imp2
+
+    if fill_imp1 > 0 or fill_imp2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'overflow_1')",
+                       (active_draw, ring, fill_imp1, fill_imp2))
+
+    if rem_filter_q1 > 0 or rem_filter_q2 > 0:
+        cursor.execute("INSERT INTO inventory (draw_date, ring_number, qty_1st, qty_2nd, sheet_type) VALUES (?, ?, ?, ?, 'filter_1')",
+                       (active_draw, ring, rem_filter_q1, rem_filter_q2))
+
+    return True, "Success"
+
+def check_file_is_closed(active_draw):
+    if not active_draw:
+        return True, "No active file selected."
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT is_closed, expire_time FROM draw_files WHERE draw_date=?", (active_draw,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return True, "File not found."
+    is_closed, expire_time_str = row[0], row[1]
+    if is_closed == 1:
+        conn.close()
+        return True, "سیل بند ہو گئی ہے"
+    if expire_time_str and expire_time_str.strip():
+        try:
+            expire_dt = datetime.strptime(expire_time_str.strip(), "%Y-%m-%d %H:%M")
+            if datetime.now() >= expire_dt:
+                cursor.execute("UPDATE draw_files SET is_closed=1 WHERE draw_date=?", (active_draw,))
+                conn.commit()
+                conn.close()
+                return True, "سیل بند ہو گئی ہے"
+        except ValueError:
+            pass
+    conn.close()
+    return False, ""
+
+def get_visible_draw_files():
+    conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
+    cursor = conn.cursor()
+    cursor.execute("SELECT draw_date, bond_name, party_name, party_code, city, is_hidden, is_closed, expire_time FROM draw_files WHERE is_hidden=0")
+    rows = cursor.fetet_total_sales_breakdown(active_draw):
     if not active_draw:
         return {"main": 0, "overflow": 0, "filter": 0}
     conn = sqlite3.connect("ring_inventory.db", timeout=30.0)
